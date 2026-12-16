@@ -36,7 +36,7 @@ sends the keyboard the same HID packets the Windows driver sends.
 | --- | --- |
 | USB cable (`0C45:8006`) | Working |
 | 2.4G dongle (`0C45:FEFE`) | Implemented, not yet tested on hardware |
-| Bluetooth | Not possible: the official driver does not support it either |
+| Bluetooth | Not possible: over Bluetooth the keyboard exposes no lighting channel (tested, see below) |
 
 ## Build from source
 
@@ -49,6 +49,14 @@ Needs Xcode 16 or later. The binary also works from a terminal: `x66sync probe`,
 `x66sync run --rhythm rainbow`. Audio captured from a terminal needs the terminal's own permission.
 
 The icon is drawn by `Support/make-icon.swift`.
+
+## Why not Bluetooth
+
+Over Bluetooth (`X66 5.0-1`, same `0C45:FEFE` ids as the dongle) the HID descriptor only has key, media and
+pointer inputs plus the 8-bit keyboard LED output: there is no vendor report to carry colours. The only other
+writable spot is the vendor GATT characteristic `FEE0`/`FEE1`. It accepts writes, but neither the dongle's music
+packet nor the USB lighting frames sent through it change the keys. The official Windows driver offers only USB
+and 2.4G for the same reason.
 
 ## How it works
 
