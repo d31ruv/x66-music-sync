@@ -20,6 +20,21 @@ sends the keyboard the same HID packets the Windows driver sends.
 - Reconnects on its own when the keyboard is unplugged, replugged or wakes up
 - Universal app (Apple Silicon and Intel), macOS 15 or later
 
+## Roadmap
+
+The goal is to replace the whole Windows driver, one feature at a time.
+
+| Feature | Status |
+| --- | --- |
+| Music sync | Done |
+| Lighting modes: built-in effects with color, brightness, speed and direction | In progress |
+| User lighting: per-key colors on an on-screen keyboard | In progress |
+| Key remapping on the top and Fn layers | Planned |
+| Macros | Planned |
+| System settings: sleep time, key response time, Win/Alt+F4/Alt+Tab lock, resets | Planned |
+| Profiles with import and export | Planned |
+| Settings over the 2.4G dongle | Planned |
+
 ## Install
 
 1. Download `X66-Music-Sync-<version>.zip` from [Releases](../../releases) and unzip it.
