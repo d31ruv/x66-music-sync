@@ -73,15 +73,108 @@ final class WiredKeyboard {
             payload.replaceSubrange(i * 4..<i * 4 + 4, with: [key.light, key.color.r, key.color.g, key.color.b])
         }
         for chunk in stride(from: 0, to: payload.count, by: 64) {
-            try setFeature(Array(payload[chunk..<chunk + 64]))
-            usleep(2_000)
+            try setFeatureWhenReady(Array(payload[chunk..<chunk + 64]))
         }
         try command([0x04, 0x02])
     }
 
+    func setEffect(_ effect: Effect, color: RGB, colorful: Bool, brightness: UInt8, speed: UInt8, direction: Direction) throws {
+        var data = [UInt8](repeating: 0, count: 64)
+        data[0] = effect.mode
+        if effect.mode != 0 {
+            data.replaceSubrange(1...3, with: [color.r, color.g, color.b])
+            data[8] = colorful ? 1 : 0
+            data[9] = brightness
+            data[10] = speed
+            data[11] = direction.rawValue
+        }
+        try writeLightMode(data)
+    }
+
+    func setUserLight(_ colors: [UInt8: RGB], brightness: UInt8) throws {
+        var mode = [UInt8](repeating: 0, count: 64)
+        mode[0] = 0x80
+        mode[9] = brightness
+        try writeLightMode(mode)
+
+        var payload = [UInt8](repeating: 0, count: 576)
+        for (light, color) in colors where light > 0 {
+            payload.replaceSubrange(Int(light) * 4..<Int(light) * 4 + 4, with: [light, color.r, color.g, color.b])
+        }
+        payload[574] = 0xAA
+        payload[575] = 0x55
+        try lightingCommand([0x04, 0x18])
+        try lightingCommand([0x04, 0x23, 0, 0, 0, 0, 0, 0, 0x09])
+        for chunk in stride(from: 0, to: payload.count, by: 64) {
+            try setFeatureWhenReady(Array(payload[chunk..<chunk + 64]))
+        }
+        try lightingCommand([0x04, 0x02])
+        try lightingCommand([0x04, 0xF0])
+    }
+
+    func readColors() throws -> [UInt8: RGB] {
+        usleep(35_000)
+        try setFeature(padded([0x04, 0xF5, 0, 0, 0, 0, 0, 0, 0x09]))
+        var acknowledged = false
+        for _ in 0..<10 where !acknowledged {
+            usleep(5_000)
+            acknowledged = try getFeature()[3] == 0x01
+        }
+        guard acknowledged else { throw HIDError.io("Color read", kIOReturnNotResponding) }
+        var payload: [UInt8] = []
+        for _ in 0..<9 { payload += try getFeature() }
+        try lightingCommand([0x04, 0x02])
+        return Dictionary(uniqueKeysWithValues: x66Keys.map { key in
+            let i = Int(key.light) * 4
+            return (key.light, RGB(r: unscaled(payload[i + 1]), g: unscaled(payload[i + 2]), b: unscaled(payload[i + 3])))
+        })
+    }
+
+    private func unscaled(_ value: UInt8) -> UInt8 {
+        UInt8(min(255, (Int(value) * 128 + 126) / 127))
+    }
+
+    private func writeLightMode(_ data: [UInt8]) throws {
+        var data = data
+        data[14] = 0xAA
+        data[15] = 0x55
+        try lightingCommand([0x04, 0x18])
+        try lightingCommand([0x04, 0x13, 0, 0, 0, 0, 0, 0, 0x01])
+        usleep(35_000)
+        try setFeature(data)
+        try lightingCommand([0x04, 0x02])
+        try lightingCommand([0x04, 0xF0])
+    }
+
+    private func lightingCommand(_ bytes: [UInt8]) throws {
+        usleep(35_000)
+        try command(bytes)
+    }
+
+    private func padded(_ bytes: [UInt8]) -> [UInt8] {
+        bytes + [UInt8](repeating: 0, count: 64 - bytes.count)
+    }
+
+    private func getFeature() throws -> [UInt8] {
+        var report = [UInt8](repeating: 0, count: 64)
+        var length = CFIndex(report.count)
+        let result = IOHIDDeviceGetReport(device, kIOHIDReportTypeFeature, 0, &report, &length)
+        guard result == kIOReturnSuccess else { throw HIDError.io("Feature read", result) }
+        return report
+    }
+
+    private func setFeatureWhenReady(_ report: [UInt8]) throws {
+        for _ in 0..<100 {
+            usleep(5_000)
+            if (try? setFeature(report)) != nil { return }
+            usleep(15_000)
+        }
+        try setFeature(report)
+    }
+
     private func setFeature(_ report: [UInt8]) throws {
         let result = IOHIDDeviceSetReport(device, kIOHIDReportTypeFeature, 0, report, report.count)
-        guard result == kIOReturnSuccess else { throw HIDError.io("Feature report", result) }
+        guard result == kIOReturnSuccess else { throw HIDError.io(String(format: "Feature report %02X %02X", report[0], report[1]), result) }
     }
 }
 

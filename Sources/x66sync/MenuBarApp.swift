@@ -3,6 +3,7 @@ import SwiftUI
 
 final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = SyncModel()
+    private lazy var lighting = LightingModel(sync: model)
     private var statusItem: NSStatusItem!
     private var window: NSWindow?
 
@@ -14,7 +15,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        model.start()
+        let startSync = { [model] in if model.wasRunningAtQuit { model.start() } }
+        if lighting.userColors.isEmpty {
+            lighting.readFromKeyboard(then: startSync)
+        } else {
+            startSync()
+        }
         showWindow()
     }
 
@@ -38,9 +44,13 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showWindow() {
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+            let host = NSHostingController(rootView: MainView(sync: model, lighting: lighting))
+            host.sizingOptions = [.minSize]
+            let window = NSWindow(contentViewController: host)
             window.title = "X66 Music Sync"
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 860, height: 640))
+            window.setFrameAutosaveName("MainWindow")
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -85,7 +95,6 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() {
-        model.stop()
         NSApp.terminate(nil)
     }
 }

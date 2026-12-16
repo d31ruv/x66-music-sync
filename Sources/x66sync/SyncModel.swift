@@ -40,14 +40,18 @@ final class SyncModel: ObservableObject {
         }
     }
 
+    var wasRunningAtQuit: Bool { defaults.object(forKey: "musicSyncOn") as? Bool ?? true }
+
     func start() {
         engine.start()
         isRunning = true
+        defaults.set(true, forKey: "musicSyncOn")
     }
 
     func stop() {
         engine.stop()
         isRunning = false
+        defaults.set(false, forKey: "musicSyncOn")
     }
 
     func toggle() {

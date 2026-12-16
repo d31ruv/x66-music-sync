@@ -8,6 +8,9 @@ x66sync: music sync for the ATTACK SHARK X66 on macOS
   x66sync probe                 list the keyboard's HID interfaces
   x66sync test [color]          stream one color to every key for 20 s over USB (default: rainbow)
   x66sync run [options]         sync the keyboard to the Mac's audio from the terminal
+  x66sync colors read <file>    save the colors the keys show right now (USB)
+  x66sync colors write <file>   switch to user lighting with the per-key colors in <file> (USB)
+  x66sync effect <name> [--color RRGGBB] [--colorful] [--brightness 0-5] [--speed 0-5] [--direction left|right|up|down]
 
 run options:
   --link \(Connection.allCases.map(\.rawValue).joined(separator: "|"))        connection to use (default: auto, USB first)
@@ -72,6 +75,51 @@ func test(_ colorName: String?) throws {
     print("Streamed a test pattern to \(x66Keys.count) keys for 20 seconds.")
 }
 
+func colors(_ arguments: ArraySlice<String>) throws {
+    guard let action = arguments.first, let path = arguments.dropFirst().first else { throw UsageError("colors") }
+    let url = URL(fileURLWithPath: path)
+    let keyboard = try WiredKeyboard()
+    switch action {
+    case "read":
+        let colors = try keyboard.readColors()
+        let data = try JSONSerialization.data(withJSONObject: encodeColors(colors), options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: url)
+        for key in x66Keys { print(key.name, colors[key.light]!.hex) }
+        print("Saved \(colors.count) key colors to \(path)")
+    case "write":
+        let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String] ?? [:]
+        let colors = decodeColors(stored)
+        try keyboard.setUserLight(colors, brightness: 5)
+        print("Wrote \(colors.count) key colors as user lighting")
+    default: throw UsageError(action)
+    }
+}
+
+func effect(_ arguments: ArraySlice<String>) throws {
+    guard let name = arguments.first,
+          let effect = effects.first(where: { $0.name.lowercased().replacingOccurrences(of: " ", with: "") == name.lowercased() })
+    else { throw UsageError("effect \(arguments.first ?? "")") }
+    var color = RGB(r: 255, g: 0, b: 0)
+    var colorful = false
+    var brightness: UInt8 = 5
+    var speed: UInt8 = 3
+    var direction = Direction.left
+    var iterator = arguments.dropFirst().makeIterator()
+    while let flag = iterator.next() {
+        if flag == "--colorful" { colorful = true; continue }
+        guard let value = iterator.next() else { throw UsageError(flag) }
+        switch flag {
+        case "--color": color = try RGB(hex: value) ?? { throw UsageError(value) }()
+        case "--brightness": brightness = UInt8(clamping: Int(value) ?? 5)
+        case "--speed": speed = UInt8(clamping: Int(value) ?? 3)
+        case "--direction": direction = try Direction.allCases.first { $0.title.lowercased() == value } ?? { throw UsageError(value) }()
+        default: throw UsageError(flag)
+        }
+    }
+    try WiredKeyboard().setEffect(effect, color: color, colorful: colorful, brightness: brightness, speed: speed, direction: direction)
+    print("Set \(effect.name)")
+}
+
 func runInTerminal(_ settings: SyncSettings) -> Never {
     let engine = SyncEngine(settings: settings)
     engine.onStatus = { message in
@@ -98,6 +146,8 @@ do {
     case "probe": probe()
     case "test": try test(arguments.dropFirst().first)
     case "run": runInTerminal(try parseRunSettings(arguments.dropFirst()))
+    case "colors": try colors(arguments.dropFirst())
+    case "effect": try effect(arguments.dropFirst())
     default: print(usage)
     }
 } catch {
