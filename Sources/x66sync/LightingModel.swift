@@ -16,8 +16,14 @@ final class LightingModel: ObservableObject {
     @Published var brush = RGB(r: 255, g: 255, b: 255)
     @Published private(set) var status = ""
     @Published private(set) var isBusy = false
+    @Published private(set) var liveColors: [UInt8: RGB] = [:]
+    @Published private(set) var appliedChoice: LightingChoice
+    private var appliedUserColors: [UInt8: RGB]
 
     private let sync: SyncModel
+    private var liveTimer: Timer?
+    private var isReadingLive = false
+    private var keyboard: WiredKeyboard?
     private let defaults = UserDefaults.standard
     private let queue = DispatchQueue(label: "x66sync.lighting")
 
@@ -26,31 +32,56 @@ final class LightingModel: ObservableObject {
         return effects.first { $0.mode == mode }
     }
 
+    var hasUnappliedEdits: Bool { effect == nil && userColors != appliedUserColors }
+
     var previewColors: [UInt8: RGB] {
-        guard let effect else { return userColors }
-        let level = effect.hasBrightness ? 0.25 + 0.75 * brightness / 5 : 1
-        return Dictionary(uniqueKeysWithValues: x66Keys.map { key in
-            let base: RGB = if effect.mode == 0 {
-                .off
-            } else if !effect.hasColor || colorful {
-                .hue(key.centerX / 800 * 0.85)
-            } else {
-                color
-            }
-            return (key.light, base.scaled(level))
-        })
+        hasUnappliedEdits || liveColors.isEmpty ? userColors : liveColors
     }
 
     init(sync: SyncModel) {
         self.sync = sync
         let mode = defaults.object(forKey: "lighting.mode") as? Int
-        choice = mode.map { .effect(UInt8($0)) } ?? .user
+        let stored: LightingChoice = mode.map { .effect(UInt8($0)) } ?? .user
+        choice = stored
+        appliedChoice = stored
         color = RGB(hex: defaults.string(forKey: "lighting.color") ?? "") ?? RGB(r: 255, g: 0, b: 0)
         colorful = defaults.object(forKey: "lighting.colorful") as? Bool ?? false
         brightness = defaults.object(forKey: "lighting.brightness") as? Double ?? 5
         speed = defaults.object(forKey: "lighting.speed") as? Double ?? 3
         direction = Direction(rawValue: UInt8(defaults.integer(forKey: "lighting.direction"))) ?? .left
-        userColors = decodeColors(defaults.dictionary(forKey: "lighting.userColors") as? [String: String] ?? [:])
+        let storedColors = decodeColors(defaults.dictionary(forKey: "lighting.userColors") as? [String: String] ?? [:])
+        userColors = storedColors
+        appliedUserColors = storedColors
+    }
+
+    func startLiveView() {
+        liveTimer?.invalidate()
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.readLive() }
+    }
+
+    func stopLiveView() {
+        liveTimer?.invalidate()
+        liveTimer = nil
+    }
+
+    private func readLive() {
+        guard !isBusy, !isReadingLive, !sync.isRunning else { return }
+        isReadingLive = true
+        queue.async {
+            let colors = try? self.connectedKeyboard().readColors()
+            if colors == nil { self.keyboard = nil }
+            DispatchQueue.main.async {
+                if let colors { self.liveColors = colors }
+                self.isReadingLive = false
+            }
+        }
+    }
+
+    private func connectedKeyboard() throws -> WiredKeyboard {
+        if let keyboard { return keyboard }
+        let opened = try WiredKeyboard()
+        keyboard = opened
+        return opened
     }
 
     func paint(_ key: Key) {
@@ -66,6 +97,7 @@ final class LightingModel: ObservableObject {
             let colors = try keyboard.readColors()
             DispatchQueue.main.async {
                 self.userColors = colors
+                self.appliedUserColors = colors
                 self.choice = .user
             }
             return "Read the colors the keys show right now"
@@ -77,6 +109,8 @@ final class LightingModel: ObservableObject {
         let color = color, colorful = colorful, direction = direction
         let brightness = UInt8(brightness.rounded()), speed = UInt8(speed.rounded())
         save()
+        appliedChoice = choice
+        if effect == nil { appliedUserColors = userColors }
         run("Writing to the keyboard…") { keyboard in
             if let effect {
                 try keyboard.setEffect(effect, color: color, colorful: colorful, brightness: brightness, speed: speed, direction: direction)
@@ -103,8 +137,9 @@ final class LightingModel: ObservableObject {
         queue.asyncAfter(deadline: .now() + (wasSyncing ? 0.5 : 0)) {
             let result: String
             do {
-                result = try work(WiredKeyboard())
+                result = try work(self.connectedKeyboard())
             } catch {
+                self.keyboard = nil
                 result = "\(error)"
             }
             DispatchQueue.main.async {

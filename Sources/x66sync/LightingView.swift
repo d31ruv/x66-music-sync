@@ -3,9 +3,22 @@ import SwiftUI
 struct LightingView: View {
     @ObservedObject var model: LightingModel
 
+    private var brightnessLevel: Binding<Double> {
+        Binding(
+            get: { Double(brightnessLevels.lastIndex { Double($0.value) <= model.brightness } ?? 0) },
+            set: { model.brightness = Double(brightnessLevels[Int($0)].value) }
+        )
+    }
+
     private var statusText: String {
         if model.status.isEmpty && model.effect == nil && model.userColors.isEmpty {
             return "Click Read from Keyboard to load the layout your keys show now"
+        }
+        if model.hasUnappliedEdits {
+            return "Showing your edits. Click Apply to write them to the keyboard."
+        }
+        if let effect = model.effect, model.choice != model.appliedChoice {
+            return "Showing your keyboard live. Click Apply to switch it to \(effect.name)."
         }
         return model.status
     }
@@ -28,7 +41,14 @@ struct LightingView: View {
                             Toggle("Colorful", isOn: $model.colorful)
                         }
                         if effect.hasBrightness {
-                            LabeledContent("Brightness") { Slider(value: $model.brightness, in: 0...5, step: 1) }
+                            LabeledContent("Brightness") {
+                            HStack {
+                                Slider(value: brightnessLevel, in: 0...Double(brightnessLevels.count - 1), step: 1)
+                                Text(brightnessLevels[Int(brightnessLevel.wrappedValue)].title)
+                                    .monospacedDigit()
+                                    .frame(width: 40, alignment: .trailing)
+                            }
+                        }
                         }
                         if effect.hasSpeed {
                             LabeledContent("Speed") { Slider(value: $model.speed, in: 0...5, step: 1) }
@@ -63,6 +83,8 @@ struct LightingView: View {
         }
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
+        .onAppear(perform: model.startLiveView)
+        .onDisappear(perform: model.stopLiveView)
         .onChange(of: model.choice) {
             if let effect = model.effect, !effect.directions.contains(model.direction), let first = effect.directions.first {
                 model.direction = first

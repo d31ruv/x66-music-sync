@@ -49,6 +49,8 @@ let effects: [Effect] = [
     Effect(mode: 0x00, name: "LED Off", controls: 0x00),
 ]
 
+let brightnessLevels: [(value: UInt8, title: String)] = [(0, "Off"), (2, "25%"), (3, "50%"), (4, "75%"), (5, "100%")]
+
 extension RGB {
     func isClose(to other: RGB) -> Bool {
         abs(Int(r) - Int(other.r)) <= 2 && abs(Int(g) - Int(other.g)) <= 2 && abs(Int(b) - Int(other.b)) <= 2
