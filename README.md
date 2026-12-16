@@ -12,6 +12,10 @@ sends the keyboard the same HID packets the Windows driver sends.
 
 ## Features
 
+- Lighting tab with the whole X66 drawn on screen:
+  - User lighting: click keys to paint them, with exact `#RRGGBB` and RGB values; reads the layout
+    your keys show when the app opens, and checks every key after writing it to the keyboard
+  - The 19 built-in effects with their color, Colorful, brightness, speed and direction controls
 - Music-reactive lighting with the driver's color styles: Green/Yellow/Red, Rainbow, Reverse
   Rainbow, Gradient, Spectrum Cycle, White
 - Background color and brightness, sensitivity control
@@ -27,8 +31,8 @@ The goal is to replace the whole Windows driver, one feature at a time.
 | Feature | Status |
 | --- | --- |
 | Music sync | Done |
-| Lighting modes: built-in effects with color, brightness, speed and direction | In progress |
-| User lighting: per-key colors on an on-screen keyboard | In progress |
+| Lighting modes: built-in effects with color, brightness, speed and direction | Implemented, being tested |
+| User lighting: per-key colors on an on-screen keyboard | Done |
 | Key remapping on the top and Fn layers | Planned |
 | Macros | Planned |
 | System settings: sleep time, key response time, Win/Alt+F4/Alt+Tab lock, resets | Planned |
@@ -61,7 +65,7 @@ zsh make-app.sh --install   # also copies the app to ~/Applications
 ```
 
 Needs Xcode 16 or later. The binary also works from a terminal: `x66sync probe`, `x66sync test`,
-`x66sync run --rhythm rainbow`. Audio captured from a terminal needs the terminal's own permission.
+`x66sync run --rhythm rainbow`, `x66sync colors read <file>`, `x66sync effect breath --color 00FF00`. Audio captured from a terminal needs the terminal's own permission.
 
 The icon is drawn by `Support/make-icon.swift`.
 
