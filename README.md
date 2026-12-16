@@ -16,6 +16,7 @@ sends the keyboard the same HID packets the Windows driver sends.
   - User lighting: click keys to paint them, with exact `#RRGGBB` and RGB values; reads the layout
     your keys show when the app opens, and checks every key after writing it to the keyboard
   - The 19 built-in effects with their color, Colorful, brightness, speed and direction controls
+  - Live mirror: the on-screen keyboard shows what your keys show, several times a second
 - Music-reactive lighting with the driver's color styles: Green/Yellow/Red, Rainbow, Reverse
   Rainbow, Gradient, Spectrum Cycle, White
 - Background color and brightness, sensitivity control
@@ -31,7 +32,7 @@ The goal is to replace the whole Windows driver, one feature at a time.
 | Feature | Status |
 | --- | --- |
 | Music sync | Done |
-| Lighting modes: built-in effects with color, brightness, speed and direction | Implemented, being tested |
+| Lighting modes: built-in effects with color, brightness, speed and direction | Done |
 | User lighting: per-key colors on an on-screen keyboard | Done |
 | Key remapping on the top and Fn layers | Planned |
 | Macros | Planned |
