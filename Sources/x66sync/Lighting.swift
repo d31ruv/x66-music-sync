@@ -68,6 +68,14 @@ func encodeColors(_ colors: [UInt8: RGB]) -> [String: String] {
     Dictionary(uniqueKeysWithValues: colors.map { (String($0.key), $0.value.hex) })
 }
 
+func writeColorsFile(_ colors: [UInt8: RGB], to url: URL) throws {
+    try JSONSerialization.data(withJSONObject: encodeColors(colors), options: [.prettyPrinted, .sortedKeys]).write(to: url)
+}
+
+func readColorsFile(_ url: URL) throws -> [UInt8: RGB] {
+    decodeColors(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String] ?? [:])
+}
+
 func decodeColors(_ stored: [String: String]) -> [UInt8: RGB] {
     Dictionary(uniqueKeysWithValues: stored.compactMap { key, hex in
         guard let light = UInt8(key), let color = RGB(hex: hex) else { return nil }

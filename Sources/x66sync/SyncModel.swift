@@ -77,7 +77,7 @@ extension Rhythm {
         case .rainbow: "Rainbow"
         case .reverseRainbow: "Reverse Rainbow"
         case .gradient: "Gradient"
-        case .cycle: "Spectrum Cycle"
+        case .cycle: "Spectrum Cycle (red over 2.4G)"
         case .white: "White"
         }
     }

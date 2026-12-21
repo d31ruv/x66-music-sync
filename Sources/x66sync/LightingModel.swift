@@ -17,6 +17,12 @@ final class LightingModel: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var isBusy = false
     @Published private(set) var liveColors: [UInt8: RGB] = [:]
+    @Published private(set) var savedLayouts: [String: [UInt8: RGB]]
+    @Published var selectedLayout: String? {
+        didSet {
+            if let selectedLayout, let colors = savedLayouts[selectedLayout] { userColors = colors }
+        }
+    }
     @Published private(set) var appliedChoice: LightingChoice
     private var appliedUserColors: [UInt8: RGB]
 
@@ -26,6 +32,7 @@ final class LightingModel: ObservableObject {
     private var keyboard: WiredKeyboard?
     private let defaults = UserDefaults.standard
     private let queue = DispatchQueue(label: "x66sync.lighting")
+    private let layoutsFile = URL.applicationSupportDirectory.appending(path: "X66 Music Sync/user-lighting.json")
 
     var effect: Effect? {
         guard case .effect(let mode) = choice else { return nil }
@@ -52,6 +59,8 @@ final class LightingModel: ObservableObject {
         let storedColors = decodeColors(defaults.dictionary(forKey: "lighting.userColors") as? [String: String] ?? [:])
         userColors = storedColors
         appliedUserColors = storedColors
+        let storedLayouts = (try? JSONSerialization.jsonObject(with: Data(contentsOf: layoutsFile))) as? [String: [String: String]] ?? [:]
+        savedLayouts = storedLayouts.mapValues(decodeColors)
     }
 
     func startLiveView() {
@@ -90,6 +99,57 @@ final class LightingModel: ObservableObject {
 
     func fillAll() {
         for key in x66Keys { userColors[key.light] = brush }
+    }
+
+    func saveLayout(named name: String) {
+        savedLayouts[name] = userColors
+        storeLayouts()
+        selectedLayout = name
+        status = "Saved \"\(name)\""
+    }
+
+    func deleteSelectedLayout() {
+        guard let name = selectedLayout else { return }
+        savedLayouts[name] = nil
+        selectedLayout = nil
+        storeLayouts()
+        status = "Deleted \"\(name)\""
+    }
+
+    func exportLayout(to url: URL) {
+        do {
+            try writeColorsFile(userColors, to: url)
+            status = "Exported to \(url.lastPathComponent)"
+        } catch {
+            status = "Could not export: \(error.localizedDescription)"
+        }
+    }
+
+    func importLayout(from url: URL) {
+        guard let colors = try? readColorsFile(url), !colors.isEmpty else {
+            status = "\(url.lastPathComponent) has no key colors"
+            return
+        }
+        let base = url.deletingPathExtension().lastPathComponent
+        var name = base
+        var number = 2
+        while savedLayouts[name] != nil {
+            name = "\(base) \(number)"
+            number += 1
+        }
+        userColors = colors
+        saveLayout(named: name)
+        status = "Imported \"\(name)\". Click Apply to write it to the keyboard."
+    }
+
+    private func storeLayouts() {
+        do {
+            try FileManager.default.createDirectory(at: layoutsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let stored = savedLayouts.mapValues(encodeColors)
+            try JSONSerialization.data(withJSONObject: stored, options: [.prettyPrinted, .sortedKeys]).write(to: layoutsFile)
+        } catch {
+            status = "Could not save layouts: \(error.localizedDescription)"
+        }
     }
 
     func readFromKeyboard(then completion: (() -> Void)? = nil) {

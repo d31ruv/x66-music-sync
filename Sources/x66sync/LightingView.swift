@@ -1,7 +1,26 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LightingView: View {
     @ObservedObject var model: LightingModel
+    @State private var isNamingLayout = false
+    @State private var layoutName = ""
+    @State private var isConfirmingDelete = false
+
+    private func importLayout() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.importLayout(from: url)
+    }
+
+    private func exportLayout() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "\(model.selectedLayout ?? "User lighting").json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.exportLayout(to: url)
+    }
 
     private var brightnessLevel: Binding<Double> {
         Binding(
@@ -60,6 +79,23 @@ struct LightingView: View {
                             .pickerStyle(.segmented)
                         }
                     } else {
+                        LabeledContent("Saved layout") {
+                            HStack {
+                                Picker("Saved layout", selection: $model.selectedLayout) {
+                                    Text("Unsaved").tag(String?.none)
+                                    ForEach(model.savedLayouts.keys.sorted(), id: \.self) { Text($0).tag(Optional($0)) }
+                                }
+                                .labelsHidden()
+                                Button("Save…") {
+                                    layoutName = model.selectedLayout ?? ""
+                                    isNamingLayout = true
+                                }
+                                Button("Delete…") { isConfirmingDelete = true }
+                                    .disabled(model.selectedLayout == nil)
+                                Button("Import…", action: importLayout)
+                                Button("Export…", action: exportLayout)
+                            }
+                        }
                         ColorRow(title: "Brush", color: $model.brush)
                         LabeledContent("Click keys to paint them with the brush") {
                             HStack {
@@ -83,6 +119,19 @@ struct LightingView: View {
         }
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
+        .alert("Save Layout", isPresented: $isNamingLayout) {
+            TextField("Name", text: $layoutName)
+            Button("Save") { model.saveLayout(named: layoutName.trimmingCharacters(in: .whitespaces)) }
+                .disabled(layoutName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saving under an existing name replaces that layout.")
+        }
+        .confirmationDialog("Delete \"\(model.selectedLayout ?? "")\"?", isPresented: $isConfirmingDelete) {
+            Button("Delete", role: .destructive, action: model.deleteSelectedLayout)
+        } message: {
+            Text("This removes it from the app only. Your keyboard keeps its colors.")
+        }
         .onAppear(perform: model.startLiveView)
         .onDisappear(perform: model.stopLiveView)
         .onChange(of: model.choice) {

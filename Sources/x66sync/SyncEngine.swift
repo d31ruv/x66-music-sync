@@ -11,7 +11,7 @@ struct SyncSettings {
     var gain: Float = 1
     var fps = 30.0
     var connection: Connection = .auto
-    var dongleAmplitude: UInt8 = 3
+    var dongleAmplitude: UInt8 = 100
     var dongleBackground: UInt8 = 0
 
     var backgroundColor: RGB {

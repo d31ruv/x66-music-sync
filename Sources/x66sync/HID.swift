@@ -183,7 +183,7 @@ final class DongleKeyboard {
     private let reportSize: Int
 
     init() throws {
-        guard let entry = sonixDevices().first(where: { $0.product == dongleProduct && $0.maxOutput >= 32 }) else {
+        guard let entry = sonixDevices().first(where: { $0.product == dongleProduct && $0.maxOutput == 32 }) else {
             throw HIDError.notFound("ATTACK SHARK X66 2.4G dongle")
         }
         reportSize = entry.maxOutput

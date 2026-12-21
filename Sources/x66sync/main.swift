@@ -20,7 +20,7 @@ run options:
   --background-brightness 0-100 (default: 20)
   --gain <number>               sensitivity, 1.0 = normal (default: 1.0)
   --fps <number>                frame rate (default: 30)
-  --amplitude <0-255>           2.4G only: amplitude byte sent to the dongle (default: 3)
+  --amplitude <0-255>           2.4G only: amplitude byte sent to the dongle (default: 100)
   --back-code <0-255>           2.4G only: background byte sent to the dongle (default: 0)
 """
 
@@ -60,8 +60,20 @@ func probe() {
     }
 }
 
+func testDongle() throws {
+    let dongle = try DongleKeyboard()
+    let start = Date()
+    while Date().timeIntervalSince(start) < 20 {
+        let t = Date().timeIntervalSince(start) * 4
+        let heights = (0..<21).map { UInt8((3 + 3 * sin(t + Double($0) * 0.5)).rounded()) }
+        try dongle.sendMusic(foreMode: 2, backMode: 0, amplitude: 3, heights: heights)
+        usleep(33_000)
+    }
+    print("Streamed a moving bar pattern through the 2.4G dongle for 20 seconds.")
+}
+
 func test(_ colorName: String?) throws {
-    let keyboard = try WiredKeyboard()
+    guard let keyboard = try? WiredKeyboard() else { return try testDongle() }
     let renderer = Renderer(rhythm: .rainbow, background: .off, columns: 16)
     let frame = x66Keys.map { key -> (light: UInt8, color: RGB) in
         if let colorName, let color = namedColors[colorName] { return (key.light, color) }
@@ -82,13 +94,11 @@ func colors(_ arguments: ArraySlice<String>) throws {
     switch action {
     case "read":
         let colors = try keyboard.readColors()
-        let data = try JSONSerialization.data(withJSONObject: encodeColors(colors), options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: url)
+        try writeColorsFile(colors, to: url)
         for key in x66Keys { print(key.name, colors[key.light]!.hex) }
         print("Saved \(colors.count) key colors to \(path)")
     case "write":
-        let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String] ?? [:]
-        let colors = decodeColors(stored)
+        let colors = try readColorsFile(url)
         try keyboard.setUserLight(colors, brightness: 5)
         print("Wrote \(colors.count) key colors as user lighting")
     default: throw UsageError(action)
