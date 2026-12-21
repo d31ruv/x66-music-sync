@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 swift build -c release --arch arm64 --arch x86_64
 BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/x66sync"
 

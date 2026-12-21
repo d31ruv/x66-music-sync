@@ -17,8 +17,11 @@ sends the keyboard the same HID packets the Windows driver sends.
     your keys show when the app opens, and checks every key after writing it to the keyboard
   - The 19 built-in effects with their color, Colorful, brightness, speed and direction controls
   - Live mirror: the on-screen keyboard shows what your keys show, several times a second
+  - Saved layouts: save user lighting under a name, switch between layouts, delete them, and import or export
+    them as `.json` files (the same format as `x66sync colors read`)
 - Music-reactive lighting with the driver's color styles: Green/Yellow/Red, Rainbow, Reverse
-  Rainbow, Gradient, Spectrum Cycle, White
+  Rainbow, Gradient, Spectrum Cycle, White. Over 2.4G the keyboard draws the bars itself, and its
+  firmware shows Spectrum Cycle as plain red (the Windows driver sends the same code)
 - Background color and brightness, sensitivity control
 - Settings window plus a menu bar icon; settings are remembered
 - Leaves your saved keyboard lighting alone: when sync stops, the keyboard returns to its own profile
@@ -55,7 +58,7 @@ The goal is to replace the whole Windows driver, one feature at a time.
 | Connection | Status |
 | --- | --- |
 | USB cable (`0C45:8006`) | Working |
-| 2.4G dongle (`0C45:FEFE`) | Implemented, not yet tested on hardware |
+| 2.4G dongle (`0C45:FEFE`) | Music sync working (lighting settings: planned) |
 | Bluetooth | Not possible: over Bluetooth the keyboard exposes no lighting channel (tested, see below) |
 
 ## Build from source
@@ -94,10 +97,11 @@ USB uses the vendor HID collection `FF13` with 64-byte feature reports (report i
 The keyboard draws streamed frames on top of its current mode and goes back to its saved profile
 shortly after the stream stops.
 
-The 2.4G dongle takes a 32-byte output report: `0B 1C 00 fore back amp h0..h20 … sum`. `fore` is the
-color style (1 G/Y/R, 2 rainbow, 3 reverse rainbow, 4 gradient, 5 cycle, 6 white), `h` are column
-heights 0–6, and the last byte is the 8-bit sum of the first 31. The dongle firmware draws the
-bars itself.
+The 2.4G dongle takes a 32-byte output report on interface 3 (`MI_03`, the 32-byte vendor
+interface): `0B 1C 00 fore back amp h0..h20 … sum`. `fore` is the color style (1 G/Y/R, 2 rainbow,
+3 reverse rainbow, 4 gradient, 5 cycle, 6 white; the driver also lists 7 red, 8 orange, 9 yellow,
+10 blue, 11 green, 100 ambilight), `amp` defaults to 100, `h` are column heights 0–6, and the last
+byte is the 8-bit sum of the first 31. The dongle firmware draws the bars itself.
 
 ## Disclaimer
 
