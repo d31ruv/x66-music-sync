@@ -29,6 +29,17 @@ struct LightingView: View {
         )
     }
 
+    private var brightnessRow: some View {
+        LabeledContent("Brightness") {
+            HStack {
+                Slider(value: brightnessLevel, in: 0...Double(brightnessLevels.count - 1), step: 1)
+                Text(brightnessLevels[Int(brightnessLevel.wrappedValue)].title)
+                    .monospacedDigit()
+                    .frame(width: 40, alignment: .trailing)
+            }
+        }
+    }
+
     private var statusText: String {
         if model.status.isEmpty && model.effect == nil && model.userColors.isEmpty {
             return "Click Read from Keyboard to load the layout your keys show now"
@@ -37,19 +48,23 @@ struct LightingView: View {
             return "Showing your edits. Click Apply to write them to the keyboard."
         }
         if let effect = model.effect, model.choice != model.appliedChoice {
-            return "Showing your keyboard live. Click Apply to switch it to \(effect.name)."
+            return "Click Apply to switch the keyboard to \(effect.name)."
+        }
+        if model.choice == .artwork, model.appliedChoice != .artwork {
+            return "Click Apply to follow the artwork of what's playing."
         }
         return model.status
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            KeyboardView(colors: model.previewColors, onTap: model.effect == nil ? model.paint : nil)
+            KeyboardView(colors: model.previewColors, onTap: model.choice == .user ? model.paint : nil)
 
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Mode", selection: $model.choice) {
                         Text("User lighting (per key)").tag(LightingChoice.user)
+                        Text("Album Artwork (follows what's playing)").tag(LightingChoice.artwork)
                         Divider()
                         ForEach(effects, id: \.mode) { Text($0.name).tag(LightingChoice.effect($0.mode)) }
                     }
@@ -60,14 +75,7 @@ struct LightingView: View {
                             Toggle("Colorful", isOn: $model.colorful)
                         }
                         if effect.hasBrightness {
-                            LabeledContent("Brightness") {
-                            HStack {
-                                Slider(value: brightnessLevel, in: 0...Double(brightnessLevels.count - 1), step: 1)
-                                Text(brightnessLevels[Int(brightnessLevel.wrappedValue)].title)
-                                    .monospacedDigit()
-                                    .frame(width: 40, alignment: .trailing)
-                            }
-                        }
+                            brightnessRow
                         }
                         if effect.hasSpeed {
                             LabeledContent("Speed") { Slider(value: $model.speed, in: 0...5, step: 1) }
@@ -78,6 +86,10 @@ struct LightingView: View {
                             }
                             .pickerStyle(.segmented)
                         }
+                    } else if model.choice == .artwork {
+                        Text("The whole keyboard takes the main color of the song's cover, from any player. It pauses while Music Sync runs.")
+                            .foregroundStyle(.secondary)
+                        brightnessRow
                     } else {
                         LabeledContent("Saved layout") {
                             HStack {

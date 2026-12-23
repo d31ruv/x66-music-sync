@@ -13,6 +13,7 @@ struct SyncSettings {
     var connection: Connection = .auto
     var dongleAmplitude: UInt8 = 100
     var dongleBackground: UInt8 = 0
+    var artwork: [RGB] = []
 
     var backgroundColor: RGB {
         (namedColors[background] ?? .off).scaled(backgroundBrightness / 100)
@@ -102,12 +103,12 @@ final class SyncEngine {
                 warnedSilent = false
             }
 
-            let renderer = Renderer(rhythm: settings.rhythm, background: settings.backgroundColor, columns: spectrum.bandCount)
+            let renderer = Renderer(rhythm: settings.rhythm, background: settings.backgroundColor, columns: spectrum.bandCount, palette: settings.artwork)
             let levels = spectrum.levels(from: samples, gain: settings.gain)
             if let wired {
                 try wired.sendFrame(renderer.frame(levels: levels, time: frameStart.timeIntervalSince(start)))
             } else if let dongle {
-                try dongle.sendMusic(foreMode: settings.rhythm.dongleCode, backMode: settings.dongleBackground,
+                try dongle.sendMusic(foreMode: settings.rhythm.dongleCode(artwork: settings.artwork), backMode: settings.dongleBackground,
                                      amplitude: settings.dongleAmplitude, heights: renderer.heights(levels: levels))
             }
 

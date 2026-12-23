@@ -48,7 +48,7 @@ func open(_ entry: HIDEntry) throws -> IOHIDDevice {
     return entry.device
 }
 
-final class WiredKeyboard {
+final class WiredKeyboard: LightingKeyboard {
     private let device: IOHIDDevice
 
     init() throws {
@@ -79,30 +79,12 @@ final class WiredKeyboard {
     }
 
     func setEffect(_ effect: Effect, color: RGB, colorful: Bool, brightness: UInt8, speed: UInt8, direction: Direction) throws {
-        var data = [UInt8](repeating: 0, count: 64)
-        data[0] = effect.mode
-        if effect.mode != 0 {
-            data.replaceSubrange(1...3, with: [color.r, color.g, color.b])
-            data[8] = colorful ? 1 : 0
-            data[9] = brightness
-            data[10] = speed
-            data[11] = direction.rawValue
-        }
-        try writeLightMode(data)
+        try writeLightMode(lightRecord(effect, color: color, colorful: colorful, brightness: brightness, speed: speed, direction: direction))
     }
 
     func setUserLight(_ colors: [UInt8: RGB], brightness: UInt8) throws {
-        var mode = [UInt8](repeating: 0, count: 64)
-        mode[0] = 0x80
-        mode[9] = brightness
-        try writeLightMode(mode)
-
-        var payload = [UInt8](repeating: 0, count: 576)
-        for (light, color) in colors where light > 0 {
-            payload.replaceSubrange(Int(light) * 4..<Int(light) * 4 + 4, with: [light, color.r, color.g, color.b])
-        }
-        payload[574] = 0xAA
-        payload[575] = 0x55
+        try writeLightMode(userLightRecord(brightness: brightness))
+        let payload = userLightPayload(colors)
         try lightingCommand([0x04, 0x18])
         try lightingCommand([0x04, 0x23, 0, 0, 0, 0, 0, 0, 0x09])
         for chunk in stride(from: 0, to: payload.count, by: 64) {
@@ -134,14 +116,11 @@ final class WiredKeyboard {
         UInt8(min(255, (Int(value) * 128 + 126) / 127))
     }
 
-    private func writeLightMode(_ data: [UInt8]) throws {
-        var data = data
-        data[14] = 0xAA
-        data[15] = 0x55
+    private func writeLightMode(_ record: [UInt8]) throws {
         try lightingCommand([0x04, 0x18])
         try lightingCommand([0x04, 0x13, 0, 0, 0, 0, 0, 0, 0x01])
         usleep(35_000)
-        try setFeature(data)
+        try setFeature(padded(record))
         try lightingCommand([0x04, 0x02])
         try lightingCommand([0x04, 0xF0])
     }
@@ -178,7 +157,7 @@ final class WiredKeyboard {
     }
 }
 
-final class DongleKeyboard {
+final class DongleKeyboard: LightingKeyboard {
     private let device: IOHIDDevice
     private let reportSize: Int
 
@@ -188,6 +167,27 @@ final class DongleKeyboard {
         }
         reportSize = entry.maxOutput
         device = try open(entry)
+    }
+
+    func setEffect(_ effect: Effect, color: RGB, colorful: Bool, brightness: UInt8, speed: UInt8, direction: Direction) throws {
+        try command([0x05, 0x10, 0x00] + lightRecord(effect, color: color, colorful: colorful, brightness: brightness, speed: speed, direction: direction))
+    }
+
+    func setUserLight(_ colors: [UInt8: RGB], brightness: UInt8) throws {
+        try command([0x05, 0x10, 0x00] + userLightRecord(brightness: brightness))
+        let payload = userLightPayload(colors)
+        for (index, start) in stride(from: 0, to: payload.count, by: 28).enumerated() {
+            let chunk = Array(payload[start..<min(start + 28, payload.count)])
+            try command([0x14, UInt8(chunk.count), UInt8(index)] + chunk)
+        }
+    }
+
+    private func command(_ bytes: [UInt8]) throws {
+        var packet = bytes + [UInt8](repeating: 0, count: 32 - bytes.count)
+        packet[31] = packet[0..<31].reduce(0, &+)
+        let result = IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, 0, packet, packet.count)
+        guard result == kIOReturnSuccess else { throw HIDError.io(String(format: "2.4G command %02X", bytes[0]), result) }
+        usleep(20_000)
     }
 
     func sendMusic(foreMode: UInt8, backMode: UInt8, amplitude: UInt8, heights: [UInt8]) throws {

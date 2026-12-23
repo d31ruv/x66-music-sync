@@ -49,6 +49,45 @@ let effects: [Effect] = [
     Effect(mode: 0x00, name: "LED Off", controls: 0x00),
 ]
 
+protocol LightingKeyboard: AnyObject {
+    func setEffect(_ effect: Effect, color: RGB, colorful: Bool, brightness: UInt8, speed: UInt8, direction: Direction) throws
+    func setUserLight(_ colors: [UInt8: RGB], brightness: UInt8) throws
+}
+
+func lightRecord(_ effect: Effect, color: RGB, colorful: Bool, brightness: UInt8, speed: UInt8, direction: Direction) -> [UInt8] {
+    var record = [UInt8](repeating: 0, count: 16)
+    record[0] = effect.mode
+    if effect.mode != 0 {
+        record.replaceSubrange(1...3, with: [color.r, color.g, color.b])
+        record[8] = colorful ? 1 : 0
+        record[9] = brightness
+        record[10] = speed
+        record[11] = direction.rawValue
+    }
+    record[14] = 0xAA
+    record[15] = 0x55
+    return record
+}
+
+func userLightRecord(brightness: UInt8) -> [UInt8] {
+    var record = [UInt8](repeating: 0, count: 16)
+    record[0] = 0x80
+    record[9] = brightness
+    record[14] = 0xAA
+    record[15] = 0x55
+    return record
+}
+
+func userLightPayload(_ colors: [UInt8: RGB]) -> [UInt8] {
+    var payload = [UInt8](repeating: 0, count: 576)
+    for (light, color) in colors where light > 0 {
+        payload.replaceSubrange(Int(light) * 4..<Int(light) * 4 + 4, with: [light, color.r, color.g, color.b])
+    }
+    payload[574] = 0xAA
+    payload[575] = 0x55
+    return payload
+}
+
 let brightnessLevels: [(value: UInt8, title: String)] = [(0, "Off"), (2, "25%"), (3, "50%"), (4, "75%"), (5, "100%")]
 
 extension RGB {

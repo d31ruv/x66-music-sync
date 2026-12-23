@@ -3,7 +3,13 @@ import Foundation
 final class SyncModel: ObservableObject {
     @Published private(set) var status = "Starting…"
     @Published private(set) var isRunning = false
-    @Published var rhythm: Rhythm { didSet { update { $0.rhythm = rhythm }; defaults.set(rhythm.rawValue, forKey: "rhythm") } }
+    @Published var rhythm: Rhythm {
+        didSet {
+            update { $0.rhythm = rhythm }
+            defaults.set(rhythm.rawValue, forKey: "rhythm")
+            watchArtwork()
+        }
+    }
     @Published var background: String { didSet { update { $0.background = background }; defaults.set(background, forKey: "background") } }
     @Published var backgroundBrightness: Double { didSet { update { $0.backgroundBrightness = backgroundBrightness }; defaults.set(backgroundBrightness, forKey: "backgroundBrightness") } }
     @Published var gain: Double { didSet { update { $0.gain = Float(gain) }; defaults.set(gain, forKey: "gain") } }
@@ -19,6 +25,7 @@ final class SyncModel: ObservableObject {
 
     private let defaults = UserDefaults.standard
     private let engine: SyncEngine
+    private var artworkWatcher: ArtworkWatcher?
 
     init() {
         let defaults = UserDefaults.standard
@@ -38,6 +45,7 @@ final class SyncModel: ObservableObject {
         engine.onStatus = { [weak self] message in
             DispatchQueue.main.async { self?.status = message }
         }
+        watchArtwork()
     }
 
     var wasRunningAtQuit: Bool { defaults.object(forKey: "musicSyncOn") as? Bool ?? true }
@@ -63,6 +71,27 @@ final class SyncModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.start() }
     }
 
+    private func watchArtwork() {
+        guard rhythm == .artwork else {
+            artworkWatcher?.stop()
+            artworkWatcher = nil
+            return
+        }
+        guard artworkWatcher == nil else { return }
+        artworkWatcher = ArtworkWatcher(
+            onPalette: { [weak self] palette in
+                DispatchQueue.main.async { self?.update { $0.artwork = palette } }
+            },
+            onExit: { [weak self] in
+                DispatchQueue.main.async {
+                    self?.artworkWatcher = nil
+                    self?.status = "Album artwork unavailable: macOS did not share Now Playing"
+                }
+            }
+        )
+        if artworkWatcher == nil { status = "Album artwork needs the app (its Now Playing helper is missing)" }
+    }
+
     private func update(_ change: (inout SyncSettings) -> Void) {
         var settings = engine.settings
         change(&settings)
@@ -78,6 +107,7 @@ extension Rhythm {
         case .reverseRainbow: "Reverse Rainbow"
         case .gradient: "Gradient"
         case .cycle: "Spectrum Cycle (red over 2.4G)"
+        case .artwork: "Album Artwork"
         case .white: "White"
         }
     }
