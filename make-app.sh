@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 swift build -c release --arch arm64 --arch x86_64
 BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/x66sync"
 
@@ -12,6 +12,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/x66sync"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+clang -fobjc-arc -arch arm64 -arch x86_64 -dynamiclib -framework Foundation -o "$APP/Contents/Resources/now-playing.dylib" Support/NowPlaying/now-playing.m
+cp Support/NowPlaying/now-playing.pl "$APP/Contents/Resources/now-playing.pl"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

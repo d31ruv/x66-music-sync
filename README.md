@@ -16,11 +16,14 @@ sends the keyboard the same HID packets the Windows driver sends.
   - User lighting: click keys to paint them, with exact `#RRGGBB` and RGB values; reads the layout
     your keys show when the app opens, and checks every key after writing it to the keyboard
   - The 19 built-in effects with their color, Colorful, brightness, speed and direction controls
-  - Live mirror: the on-screen keyboard shows what your keys show, several times a second
+  - Album Artwork mode: the whole keyboard takes the main color of the song's cover, from any player
+    that shows up in macOS Now Playing
+  - Live mirror over USB: the on-screen keyboard shows what your keys show, several times a second
   - Saved layouts: save user lighting under a name, switch between layouts, delete them, and import or export
     them as `.json` files (the same format as `x66sync colors read`)
 - Music-reactive lighting with the driver's color styles: Green/Yellow/Red, Rainbow, Reverse
-  Rainbow, Gradient, Spectrum Cycle, White. Over 2.4G the keyboard draws the bars itself, and its
+  Rainbow, Gradient, Spectrum Cycle, White, plus Album Artwork, which uses the cover's colors over
+  USB and the nearest built-in color over 2.4G. Over 2.4G the keyboard draws the bars itself, and its
   firmware shows Spectrum Cycle as plain red (the Windows driver sends the same code)
 - Background color and brightness, sensitivity control
 - Settings window plus a menu bar icon; settings are remembered
@@ -41,7 +44,7 @@ The goal is to replace the whole Windows driver, one feature at a time.
 | Macros | Planned |
 | System settings: sleep time, key response time, Win/Alt+F4/Alt+Tab lock, resets | Planned |
 | Profiles with import and export | Planned |
-| Settings over the 2.4G dongle | Planned |
+| Lighting settings over the 2.4G dongle | Done (no live mirror or color read-back) |
 
 ## Install
 
@@ -58,7 +61,7 @@ The goal is to replace the whole Windows driver, one feature at a time.
 | Connection | Status |
 | --- | --- |
 | USB cable (`0C45:8006`) | Working |
-| 2.4G dongle (`0C45:FEFE`) | Music sync working (lighting settings: planned) |
+| 2.4G dongle (`0C45:FEFE`) | Music sync and lighting settings working; reading colors back needs USB |
 | Bluetooth | Not possible: over Bluetooth the keyboard exposes no lighting channel (tested, see below) |
 
 ## Build from source
@@ -101,7 +104,15 @@ The 2.4G dongle takes a 32-byte output report on interface 3 (`MI_03`, the 32-by
 interface): `0B 1C 00 fore back amp h0..h20 … sum`. `fore` is the color style (1 G/Y/R, 2 rainbow,
 3 reverse rainbow, 4 gradient, 5 cycle, 6 white; the driver also lists 7 red, 8 orange, 9 yellow,
 10 blue, 11 green, 100 ambilight), `amp` defaults to 100, `h` are column heights 0–6, and the last
-byte is the 8-bit sum of the first 31. The dongle firmware draws the bars itself.
+byte is the 8-bit sum of the first 31. The dongle firmware draws the bars itself. The packet has no
+RGB values, and in our tests code 100 stopped drawing bars after a second or two.
+
+Lighting goes through the same report, with the same checksum: `05 10 00` + the 16-byte effect record
+`mode R G B 0 0 0 0 colorful brightness speed direction 0 0 AA 55`. User lighting sends that record with
+mode `80`, then 576 bytes of `[light_index, R, G, B]` as 21 packets of `14 length index` + up to 28 bytes.
+
+Album artwork comes from the private MediaRemote framework, which recent macOS versions only answer for
+Apple's own programs, so a small helper runs inside `/usr/bin/perl`. A macOS update could break it.
 
 ## Disclaimer
 
